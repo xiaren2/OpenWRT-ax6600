@@ -95,6 +95,47 @@ UPDATE_PACKAGE "luci-app-vnt2" "https://github.com/whzhni1/luci-app-tailscale.gi
 # bandix
 UPDATE_PACKAGE "openwrt-bandix" "timsaya/openwrt-bandix" "main"
 UPDATE_PACKAGE "luci-app-bandix" "timsaya/luci-app-bandix" "main"
+##############
+# bandix 的 Makefile 优先 include $(INCLUDE_DIR)/rust-values.mk，缺失时回落到
+# feeds/packages/lang/rust——但当前源码 VIKINGYFY/immortalwrt 的 include/ 与
+# feeds 里的 packages 都已经没有这个文件了（Rust 支持已并入新版 OpenWrt 核心）。
+# bandix 只用预编译二进制，这里补一个只提供目标三元组的精简版即可。
+##########################################
+if [ ! -f include/rust-values.mk ]; then
+	cat > include/rust-values.mk <<'RUSTVALUES'
+# 精简版 rust-values.mk：仅提供下载预编译 Rust 二进制所需的 RUSTC_TARGET_ARCH
+ifneq ($(__inc_rust_values),1)
+__inc_rust_values:=1
+
+ifeq ($(ARCH),mips64)
+  RUSTC_TARGET_ARCH:=$(REAL_GNU_TARGET_NAME)
+else
+  RUSTC_TARGET_ARCH:=$(subst openwrt,unknown,$(REAL_GNU_TARGET_NAME))
+endif
+RUSTC_TARGET_ARCH:=$(subst muslgnueabi,musleabi,$(RUSTC_TARGET_ARCH))
+
+ifeq ($(ARCH),i386)
+  RUSTC_TARGET_ARCH:=$(subst i486,i586,$(RUSTC_TARGET_ARCH))
+else ifeq ($(ARCH),riscv64)
+  RUSTC_TARGET_ARCH:=$(subst riscv64,riscv64gc,$(RUSTC_TARGET_ARCH))
+endif
+
+ifeq ($(ARCH),arm)
+  ifeq ($(CONFIG_arm_v6)$(CONFIG_arm_v7),)
+    RUSTC_TARGET_ARCH:=$(subst arm,armv5te,$(RUSTC_TARGET_ARCH))
+  else ifeq ($(CONFIG_arm_v7),y)
+    RUSTC_TARGET_ARCH:=$(subst arm,armv7,$(RUSTC_TARGET_ARCH))
+  endif
+  ifeq ($(CONFIG_HAS_FPU),y)
+    RUSTC_TARGET_ARCH:=$(subst musleabi,musleabihf,$(RUSTC_TARGET_ARCH))
+    RUSTC_TARGET_ARCH:=$(subst gnueabi,gnueabihf,$(RUSTC_TARGET_ARCH))
+  endif
+endif
+endif
+RUSTVALUES
+	echo "已补齐 include/rust-values.mk（bandix 等预编译 Rust 包所需）"
+fi
+########
 
 UPDATE_PACKAGE "luci-app-igmpproxy" "xiaren2/luci-app-igmp" "main"
 #UPDATE_PACKAGE "luci-app-wifihistory" "kenzok8/jell" "main" "pkg"
