@@ -651,6 +651,24 @@ fi
 if [ ! -f package/libs/libffi/Makefile ]; then
   echo "补回缺失的 libffi 包"
   mkdir -p package/libs/libffi
-  curl -fsSL "https://raw.githubusercontent.com/openwrt/openwrt/9b835ec6264f3364a22a9c67909f16bf5e5328d1/package/libs/libffi/Makefile" \
-    -o package/libs/libffi/Makefile
+
+  LIBFFI_PATH="package/libs/libffi/Makefile"
+  LIBFFI_SHA="9b835ec6264f3364a22a9c67909f16bf5e5328d1"
+
+  # 上游 raw 源经常 503/超时；这段又是脚本最后一个命令，失败会直接让整个 Job 非 0 退出，
+  # 因此加退避重试 + jsDelivr 镜像兜底，两个源都失败就清理空目录而不中断构建。
+  for LIBFFI_URL in \
+    "https://raw.githubusercontent.com/openwrt/openwrt/$LIBFFI_SHA/package/libs/libffi/Makefile" \
+    "https://cdn.jsdelivr.net/gh/openwrt/openwrt@$LIBFFI_SHA/package/libs/libffi/Makefile"; do
+    curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 10 \
+      "$LIBFFI_URL" -o "$LIBFFI_PATH" && break
+    echo "⚠️ libffi 下载失败，换下一个源：$LIBFFI_URL"
+  done
+
+  if [ -s "$LIBFFI_PATH" ]; then
+    echo "libffi 已补回"
+  else
+    echo "⚠️ libffi 补回失败，已清理空目录，避免影响后续编译"
+    rm -rf package/libs/libffi
+  fi
 fi
